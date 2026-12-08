@@ -284,19 +284,29 @@ def _exam_countdown(exam_date_str):
 
 
 def _build_recommendations(user_id):
+    """The worst measured topic in each under-performing domain. No guessing.
+
+    A domain with no measured topics gets no recommendation: a suggestion with
+    no evidence behind it is worse than an empty list.
+    """
     recs = []
     for slug, info in _DOMAIN_GETTERS.items():
         readiness = db.get_readiness(user_id, slug) or 0
-        if readiness < 60:
-            topics = info["topics"]()
-            if topics:
-                t = random.choice(topics)
-                recs.append({
-                    "domain": info["name"],
-                    "topic": t["name"],
-                    "slug": slug,
-                    "level": "Building" if readiness < 40 else ("Fair" if readiness < 70 else "Strong"),
-                })
+        if readiness >= 60:
+            continue
+        measured = [t for t in db.get_subject_stats(user_id, slug).get("topics", [])
+                    if (t.get("total") or 0) >= 1]
+        if not measured:
+            continue
+        t = min(measured, key=lambda x: (x.get("pct") or 0, -(x.get("total") or 0)))
+        recs.append({
+            "domain": info["name"],
+            "topic": t["topic"],
+            "slug": slug,
+            "pct": int(round(t.get("pct") or 0)),
+            "level": "Building" if readiness < 40 else ("Fair" if readiness < 70 else "Strong"),
+        })
+    recs.sort(key=lambda r: r["pct"])
     return recs[:5]
 
 
@@ -520,8 +530,9 @@ def quiz_start(domain_slug):
 
     count = request.args.get("count", 5, type=int)
     count = min(count, 20)
+    topic = request.args.get("topic") or None
 
-    questions = info["quiz"](count=count)
+    questions = info["quiz"](count=count, topic=topic)
     if not questions:
         return redirect("/")
 
@@ -1855,6 +1866,18 @@ def _coach_plan(user_id, refresh=False):
 
 def _next_action(user_id):
     """The single 'what should I do right now' step, derived from the coach plan."""
+    # Due cards come first: a student who has answered before has something
+    # waiting, and reviewing it beats starting new material.
+    due = db.count_due_reviews(user_id)
+    if due:
+        return {
+            "eyebrow": "Waiting for you",
+            "title": f"{due} question{'s' if due != 1 else ''} due for review",
+            "detail": "Questions you have already seen, timed to come back before you forget them.",
+            "cta_text": "Review now",
+            "cta_url": "/quiz/review",
+            "kind": "review",
+        }
     # Entry point: no diagnostic yet → start there before anything else.
     if not db.has_diagnostic(user_id):
         return {
@@ -1876,12 +1899,17 @@ def _next_action(user_id):
         title = plan.title
         detail = plan.blurb
         kind = "review"
+    # Carry the topic the detail just named: a CTA that opens a different topic
+    # than the sentence above it is worse than no personalisation at all.
+    cta = "/quiz/" + slug
+    if block is not None and block.topic:
+        cta += "?topic=" + quote(block.topic)
     return {
         "eyebrow": "Your next step",
         "title": title,
         "detail": detail,
         "cta_text": "Start now",
-        "cta_url": "/quiz/" + slug,
+        "cta_url": cta,
         "kind": kind,
     }
 

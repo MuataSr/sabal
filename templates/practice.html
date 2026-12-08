@@ -79,6 +79,17 @@
   <div class="pp-why"><b>Why the answer is right</b>{{ question.explanation }}</div>
   {% endif %}
 
+  {% if feedback and tally_t >= 5 %}
+  <div style="margin-top: 18px; padding: 16px; border: 1px solid var(--border); border-radius: 12px;">
+    <div style="font-weight: 600;">{{ tally_c }} of {{ tally_t }} correct so far.</div>
+    <div class="text-muted" style="font-size: 0.85rem; margin: 4px 0 12px;">
+      Nothing on this page was saved. With a free account your weak topics come back to you
+      until they stick.
+    </div>
+    <a href="/signup" class="pp-next">Save my progress</a>
+  </div>
+  {% endif %}
+
   <div class="pp-actions">
     <a class="pp-next" href="/practice/{{ domain_slug }}?c={{ tally_c }}&t={{ tally_t }}">Next question &rarr;</a>
     <a class="pp-hub" href="/practice">All domains</a>
