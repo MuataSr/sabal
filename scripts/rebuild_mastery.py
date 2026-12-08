@@ -44,7 +44,9 @@ def plan(con):
         " LEFT JOIN q.questions qq ON qq.id = a.question_id"
         " LEFT JOIN q.questions_quarantine qn ON qn.id = a.question_id"
         " WHERE COALESCE(a.assistance_used, 0) = 0"
-        " GROUP BY a.user_id, domain_id, topic"
+        # positional: "topic" is also a source column, and SQLite would group by
+        # the pre-COALESCE column, splitting quarantined answers into their own row
+        " GROUP BY 1, 2, 3"
     ).fetchall()
     out = []
     for user_id, domain_id, topic, attempted, correct in rows:
@@ -86,12 +88,15 @@ def selftest():
     con.execute("CREATE TABLE q.questions_quarantine (id INTEGER PRIMARY KEY, payload TEXT)")
     con.executemany("INSERT INTO q.questions VALUES (?, ?, ?)",
                     [(1, 1, "Popular sovereignty"), (2, 4, "Marbury v Madison")])
-    # quarantined after the student answered it: history must survive the move
-    con.execute("INSERT INTO q.questions_quarantine VALUES (3, ?)",
-                ('{"fcle_domain": 2, "topic": "Federalism"}',))
+    # quarantined after the student answered it: history must survive the move.
+    # id 4 shares a topic with live id 2, so the two must merge into one row.
+    con.executemany("INSERT INTO q.questions_quarantine VALUES (?, ?)", [
+        (3, '{"fcle_domain": 2, "topic": "Federalism"}'),
+        (4, '{"fcle_domain": 4, "topic": "Marbury v Madison"}'),
+    ])
     con.executemany("INSERT INTO answers (user_id, question_id, is_correct, assistance_used)"
                     " VALUES (?, ?, ?, ?)",
-                    [(7, 1, 1, 0), (7, 2, 0, 0), (7, 2, 1, 0), (7, 1, 0, 1), (7, 3, 1, 0)])
+                    [(7, 1, 1, 0), (7, 2, 0, 0), (7, 2, 1, 0), (7, 1, 0, 1), (7, 3, 1, 0), (7, 4, 1, 0)])
     # the damage: both topics filed under one phantom domain, one assisted answer counted
     con.executemany("INSERT INTO topic_mastery (user_id, domain, topic, total_attempted, total_correct)"
                     " VALUES (?, ?, ?, ?, ?)", [(7, "mixed", "Popular sovereignty", 2, 1)])
@@ -99,13 +104,13 @@ def selftest():
     rows = plan(con)
     assert sorted(rows) == [
         (7, "american-democracy", "Popular sovereignty", 1, 1),
-        (7, "landmark-impact", "Marbury v Madison", 2, 1),
+        (7, "landmark-impact", "Marbury v Madison", 3, 2),
         (7, "us-constitution", "Federalism", 1, 1),
     ], rows
-    assert sum(r[3] for r in rows) == 4, rows          # assisted answer stays out
+    assert sum(r[3] for r in rows) == 5, rows          # assisted answer stays out
     apply(con, rows)
     totals = current_totals(con)
-    assert totals == {"rows": 3, "attempted": 4, "correct": 3, "mixed": 0}, totals
+    assert totals == {"rows": 3, "attempted": 5, "correct": 4, "mixed": 0}, totals
     print("selftest ok")
 
 
