@@ -678,10 +678,10 @@ def quiz_answer(domain_slug, quiz_id, q_index):
     )
 
     topic = question.get("topic", "")
-    # "review" is a route slug, not a domain: a review answer belongs to the domain
-    # of the question it came from, or topic_mastery grows a phantom domain.
+    # A quiz slug that is not a domain ("mixed", "review") must map back to the
+    # question's real domain, or the rollups grow a bucket no query reads.
     mastery_domain = quiz["domain"]
-    if mastery_domain == "review":
+    if mastery_domain not in _DOMAIN_GETTERS:
         mastery_domain = next(
             (s for s, i in _DOMAIN_GETTERS.items() if i["id"] == question.get("domain_id")),
             mastery_domain,

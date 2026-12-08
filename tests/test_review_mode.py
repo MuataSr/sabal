@@ -115,6 +115,17 @@ class ReviewModeTest(unittest.TestCase):
         self.assertNotIn("review", domains)
         self.assertEqual(len(domains), 1)
 
+    def test_mixed_answers_land_in_the_real_domain_not_in_mixed(self):
+        c = self._login()
+        quiz_id = c.get("/quiz/mixed?count=1", follow_redirects=False).headers["Location"].split("/")[3]
+        q = self.mod.db.load_quiz(quiz_id)["questions"][0]
+        c.post(f"/quiz/mixed/{quiz_id}/0/answer",
+               data={"selected": q["correct_answer"], "confidence": 3})
+        domains = {r["domain"] for r in self.mod.db._get_conn().execute(
+            "SELECT domain FROM topic_mastery WHERE user_id=?", (self.uid,))}
+        self.assertNotIn("mixed", domains)
+        self.assertEqual(len(domains), 1)
+
     # the stats card --------------------------------------------------------
     def test_stats_shows_the_due_count_and_a_way_in(self):
         self._seed_review(self._real_question_ids(1)[0], -1)
