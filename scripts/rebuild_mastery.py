@@ -30,19 +30,27 @@ DOMAIN_SLUGS = {
 
 
 def plan(con):
-    """Every (user, domain, topic) the answers table can prove."""
+    """Every (user, domain, topic) the answers table can prove.
+
+    A question can be quarantined after it was answered; its payload still
+    carries the domain and topic, so the history survives the move.
+    """
     rows = con.execute(
-        "SELECT a.user_id, qq.fcle_domain, qq.topic,"
+        "SELECT a.user_id,"
+        " COALESCE(qq.fcle_domain, json_extract(qn.payload, '$.fcle_domain')) AS domain_id,"
+        " COALESCE(qq.topic, json_extract(qn.payload, '$.topic')) AS topic,"
         " COUNT(*) AS attempted, SUM(a.is_correct) AS correct"
-        " FROM answers a JOIN q.questions qq ON qq.id = a.question_id"
+        " FROM answers a"
+        " LEFT JOIN q.questions qq ON qq.id = a.question_id"
+        " LEFT JOIN q.questions_quarantine qn ON qn.id = a.question_id"
         " WHERE COALESCE(a.assistance_used, 0) = 0"
-        " GROUP BY a.user_id, qq.fcle_domain, qq.topic"
+        " GROUP BY a.user_id, domain_id, topic"
     ).fetchall()
     out = []
     for user_id, domain_id, topic, attempted, correct in rows:
         slug = DOMAIN_SLUGS.get(domain_id)
         if slug is None:
-            raise SystemExit(f"unknown fcle_domain id {domain_id}: add it to DOMAIN_SLUGS")
+            raise SystemExit(f"answer(s) for user {user_id} point at a question the bank cannot place")
         out.append((user_id, slug, topic, attempted, correct or 0))
     return out
 
@@ -75,11 +83,15 @@ def selftest():
     )
     con.execute("ATTACH ':memory:' AS q")
     con.execute("CREATE TABLE q.questions (id INTEGER PRIMARY KEY, fcle_domain INTEGER, topic TEXT)")
+    con.execute("CREATE TABLE q.questions_quarantine (id INTEGER PRIMARY KEY, payload TEXT)")
     con.executemany("INSERT INTO q.questions VALUES (?, ?, ?)",
                     [(1, 1, "Popular sovereignty"), (2, 4, "Marbury v Madison")])
+    # quarantined after the student answered it: history must survive the move
+    con.execute("INSERT INTO q.questions_quarantine VALUES (3, ?)",
+                ('{"fcle_domain": 2, "topic": "Federalism"}',))
     con.executemany("INSERT INTO answers (user_id, question_id, is_correct, assistance_used)"
                     " VALUES (?, ?, ?, ?)",
-                    [(7, 1, 1, 0), (7, 2, 0, 0), (7, 2, 1, 0), (7, 1, 0, 1)])
+                    [(7, 1, 1, 0), (7, 2, 0, 0), (7, 2, 1, 0), (7, 1, 0, 1), (7, 3, 1, 0)])
     # the damage: both topics filed under one phantom domain, one assisted answer counted
     con.executemany("INSERT INTO topic_mastery (user_id, domain, topic, total_attempted, total_correct)"
                     " VALUES (?, ?, ?, ?, ?)", [(7, "mixed", "Popular sovereignty", 2, 1)])
@@ -88,11 +100,12 @@ def selftest():
     assert sorted(rows) == [
         (7, "american-democracy", "Popular sovereignty", 1, 1),
         (7, "landmark-impact", "Marbury v Madison", 2, 1),
+        (7, "us-constitution", "Federalism", 1, 1),
     ], rows
-    assert sum(r[3] for r in rows) == 3, rows          # assisted answer stays out
+    assert sum(r[3] for r in rows) == 4, rows          # assisted answer stays out
     apply(con, rows)
     totals = current_totals(con)
-    assert totals == {"rows": 2, "attempted": 3, "correct": 2, "mixed": 0}, totals
+    assert totals == {"rows": 3, "attempted": 4, "correct": 3, "mixed": 0}, totals
     print("selftest ok")
 
 
