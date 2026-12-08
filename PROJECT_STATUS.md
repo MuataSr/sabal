@@ -8,6 +8,16 @@
 
 ## Recent Changes
 
+- **2026-12-08 — Kelsey's account removed and the mixed-domain defect fixed.** Her pass is proven;
+  the account was exported first (5 sessions, 35 answers, 27 mastery rows, 35 review rows, 19
+  baselines, plus the user row) to the OG Rig at
+  `~/.hermes/cache/scratch/kelsey-export-20261208.json`, then deleted: 8 accounts remain.
+  Write path: any quiz slug that is not a domain (`mixed`, `review`) now credits
+  `topic_mastery` to the question's real domain. History: `scripts/rebuild_mastery.py` rebuilt
+  the rollup from `answers`, keeping 152 attempts and 115 correct with 0 rows left under
+  `'mixed'` (69 attempts redistributed). Verified on CC, whose nine answers were all mixed and
+  whose per-domain readiness now reads 100/50/100/0 instead of 0/0/0/0.
+  Backups: `pre-rebuild-apply2-20261208.db` (used), `pre-mastery-rebuild-20261208.db`.
 - **2026-12-08 — UX pass (deployed ee11a17).** Page counters now ignore crawlers and empty user
   agents, so the funnel means people. Onboarding hands straight into the diagnostic, which can
   finish early after five answers. The dashboard's next action is the due-review queue when
