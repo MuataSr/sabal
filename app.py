@@ -1033,6 +1033,16 @@ def diagnostic_answer(quiz_id, q_index):
     return redirect(f"/diagnostic/{quiz_id}/{next_index}")
 
 
+@app.route("/diagnostic/<quiz_id>/finish")
+@login_required
+def diagnostic_finish(quiz_id):
+    """End the diagnostic early. Results already aggregate whatever was answered."""
+    quiz = db.load_quiz(quiz_id)
+    if not quiz or not quiz.get("is_diagnostic") or not quiz.get("answers"):
+        return redirect("/diagnostic")
+    return redirect(f"/diagnostic/results/{quiz_id}")
+
+
 @app.route("/diagnostic/results/<quiz_id>")
 @login_required
 def diagnostic_results(quiz_id):
@@ -1994,7 +2004,9 @@ def onboarding():
             onboarding_done=1,
         )
         flash("Profile saved! Let's start studying.", "success")
-        return redirect("/")
+        # Hand straight into the diagnostic: one less screen and one less decision
+        # between signing up and the first useful question.
+        return redirect("/diagnostic")
 
     return render_template("onboarding.html", user=user)
 

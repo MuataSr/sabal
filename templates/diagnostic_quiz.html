@@ -57,6 +57,13 @@
       <p style="font-size: 0.8rem; color: var(--text-secondary); text-align: center;">
         No feedback during diagnostic. Results and study plan shown at the end.
       </p>
+      {% if q_index >= 4 %}
+      <p style="text-align: center; margin-top: 0.6rem;">
+        <a href="/diagnostic/{{ quiz_id }}/finish" style="font-size: 0.85rem; color: var(--text-secondary);">
+          See my results now
+        </a>
+      </p>
+      {% endif %}
     </div>
 
   </div>
