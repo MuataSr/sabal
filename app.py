@@ -8,11 +8,13 @@ All data from kb.py (question bank) and db.py (user progress).
 
 import json
 import os
+import re
 import uuid
 import random
 import threading
 from datetime import datetime, timedelta, timezone
 from functools import wraps
+from urllib.parse import quote
 from flask import (Flask, render_template, redirect, url_for, request, jsonify, session, flash)
 import kb
 import tutor_engine
@@ -425,6 +427,25 @@ def _since_diagnostic(user_id):
     }
 
 
+_BOT_UA = re.compile(
+    r"bot|crawl|spider|slurp|facebookexternalhit|bingpreview|headless|"
+    r"python-requests|curl/|wget|monitor|uptime",
+    re.IGNORECASE,
+)
+
+
+def _count_page(page):
+    """Aggregate counter that skips crawlers and scripts, so 'traffic' means people.
+
+    A missing user agent is a script. Both cases would otherwise inflate the
+    funnel with requests that were never a visitor.
+    """
+    ua = request.headers.get("User-Agent", "")
+    if not ua or _BOT_UA.search(ua):
+        return
+    db.bump_page_view(page)
+
+
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
@@ -443,7 +464,7 @@ def dashboard():
     if user is None:
         # Aggregate, identifier-free counter: this is the only way to tell
         # "nobody came" apart from "they came, hit a wall, and left".
-        db.bump_page_view("landing")
+        _count_page("landing")
         return render_template("landing.html", src=_signup_source())
     user_id = user["id"]
     stats = db.get_overall_stats(user_id)
@@ -1227,10 +1248,10 @@ def signup():
             return render_template("signup.html")
 
     if _pilot_is_full() and not _pilot_bypass_ok():
-        db.bump_page_view("signup")
+        _count_page("signup")
         return render_template("signup.html", pilot_full=True, pilot_cap=_pilot_cap(),
                                src=_signup_source())
-    db.bump_page_view("signup")
+    _count_page("signup")
     return render_template("signup.html", src=_signup_source())
 
 
@@ -1369,7 +1390,7 @@ def _practice_serve(domain_slug, question, c, t, feedback=False, selected=None):
 @app.route("/practice")
 def practice_hub():
     """The public door. No account, no email, no cookie."""
-    db.bump_page_view("practice")
+    _count_page("practice")
     return render_template(
         "practice_hub.html",
         domains=[{"slug": s, "name": n, "blurb": b} for s, n, b in _PUBLIC_PRACTICE],
@@ -1431,7 +1452,7 @@ def practice_answer(domain_slug):
     c, t = _practice_tally(request.form)
     correct = selected == question["correct_answer"]
     c, t = c + (1 if correct else 0), t + 1
-    db.bump_page_view("practice")
+    _count_page("practice")
     return _practice_serve(domain_slug, question, c, t, feedback=True, selected=selected)
 
 
@@ -1749,7 +1770,7 @@ def registered():
     link = request.url_root.rstrip("/") + "/?token=" + user["access_token"]
     nxt = request.args.get("next") or "/"
     email_sent = _try_email_dashboard_link(user, link)
-    db.bump_page_view("registered")
+    _count_page("registered")
     return render_template("registered.html", user=user, dashboard_link=link,
                            returning=request.args.get("r") == "1", next=nxt,
                            email_sent=email_sent)
