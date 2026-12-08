@@ -8,6 +8,17 @@
 
 ## Recent Changes
 
+- **2026-12-08 — UX pass (deployed ee11a17).** Page counters now ignore crawlers and empty user
+  agents, so the funnel means people. Onboarding hands straight into the diagnostic, which can
+  finish early after five answers. The dashboard's next action is the due-review queue when
+  something is waiting, and otherwise carries the topic its own sentence names. Recommendations
+  use measured accuracy instead of `random.choice`. Signup copy now says the student is already
+  signed in. Public practice offers an account after five questions. Dormant-student list:
+  `scripts/nudge_list.py`, delivered daily at 07:00 by Hermes cron `38c2d6640eea`.
+  Pre-deploy DB backup: `data/backups/pre-deploy-20261208.db`.
+- **2026-12-08 — usage reality check.** 9 accounts, 5 have ever answered. Zero practice answers
+  since Nov 13. Review mode shipped and unused: 180 cards due across five students. One new
+  account (Fati, Nov 21, exam Dec 8, never practised).
 - **2026-11-13 — review mode + since-diagnostic card (deployed 75f8b49).** `/quiz/review`
   serves the cards `review_queue` says are due through the normal quiz flow; `/stats` shows the
   due count and a raw diagnostic-vs-practice comparison. Both tables were written on every
